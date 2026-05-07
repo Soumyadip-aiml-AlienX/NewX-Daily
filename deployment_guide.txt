@@ -1,0 +1,181 @@
+DEPLOYMENT GUIDE — NewX Daily News Telegram Bot (v2.0)
+═══════════════════════════════════════════════════════
+
+ARCHITECTURE
+────────────
+  Trigger:  AWS EventBridge / Google Cloud Scheduler (cron)
+  Compute:  AWS Lambda / Google Cloud Function
+  News AI:  Google Gemini 3 Flash (with Search Grounding)
+  Delivery: Telegram Bot API (direct HTTP)
+
+══════════════════════════════════════════════════════
+
+STEP 1 — GET YOUR API KEYS
+───────────────────────────
+
+  A) Telegram Bot Token
+     1. Open Telegram → search @BotFather
+     2. Send /newbot (or use your existing "NewX" bot)
+     3. Copy the bot token (format: 123456:ABC-DEF...)
+
+  B) Your Telegram Chat ID
+     1. Open Telegram → search @userinfobot (or @RawDataBot)
+     2. Send /start → it replies with your Chat ID (a number)
+
+  C) Google Gemini API Key
+     1. Go to https://aistudio.google.com/apikey
+     2. Click "Create API key" → Select a project → Copy key
+     3. The free tier allows 15 requests/minute (more than enough)
+
+══════════════════════════════════════════════════════
+
+STEP 2 — LOCAL TESTING
+──────────────────────
+
+  1. Copy .env.example to .env:
+     > copy .env.example .env
+
+  2. Fill in your actual values in .env:
+     TELEGRAM_BOT_TOKEN=123456:ABC-DEF...
+     TELEGRAM_CHAT_ID=987654321
+     GEMINI_API_KEY=AIza...
+
+  3. Install dependencies:
+     > pip install -r requirements.txt
+
+  4. Run a test:
+     > python news_bot.py
+
+  5. Check your Telegram — the briefing should arrive!
+
+══════════════════════════════════════════════════════
+
+STEP 3A — DEPLOY TO AWS LAMBDA (Recommended)
+─────────────────────────────────────────────
+
+  1. PACKAGE THE CODE:
+     > pip install -r requirements.txt -t ./package
+     > cd package
+     > zip -r ../newx-bot.zip .
+     > cd ..
+     > zip newx-bot.zip news_bot.py news_fetcher.py telegram_sender.py config.py
+
+     (On Windows PowerShell, use Compress-Archive or 7-Zip instead)
+
+  2. CREATE LAMBDA FUNCTION:
+     - Go to AWS Console → Lambda → Create Function
+     - Name: newx-daily-news
+     - Runtime: Python 3.12
+     - Architecture: x86_64
+     - Upload the newx-bot.zip file
+     - Handler: news_bot.lambda_handler
+     - Timeout: 300 seconds (5 minutes)
+     - Memory: 256 MB
+
+  3. SET ENVIRONMENT VARIABLES (in Lambda Configuration tab):
+     - TELEGRAM_BOT_TOKEN = your_token
+     - TELEGRAM_CHAT_ID = your_chat_id
+     - GEMINI_API_KEY = your_gemini_key
+     - ADMIN_CHAT_ID = your_chat_id (same as above for single user)
+
+  4. CREATE EVENTBRIDGE SCHEDULE:
+     - Go to AWS Console → Amazon EventBridge → Rules
+     - Create Rule → Schedule
+     - Cron expression: cron(30 1 * * ? *)
+       (This is 01:30 UTC = 07:00 AM IST)
+     - Target: Your Lambda function (newx-daily-news)
+
+  5. TEST:
+     - In Lambda console, click "Test"
+     - Use empty event: {}
+     - Check your Telegram for the briefing
+
+══════════════════════════════════════════════════════
+
+STEP 3B — DEPLOY TO GOOGLE CLOUD FUNCTIONS (Alternative)
+────────────────────────────────────────────────────────
+
+  1. INSTALL GCLOUD CLI (if not installed):
+     https://cloud.google.com/sdk/docs/install
+
+  2. DEPLOY THE FUNCTION:
+     > gcloud functions deploy newx-daily-news \
+         --gen2 \
+         --runtime=python312 \
+         --region=asia-south1 \
+         --source=. \
+         --entry-point=gcf_handler \
+         --trigger-http \
+         --allow-unauthenticated \
+         --timeout=300s \
+         --memory=256MB \
+         --set-env-vars="TELEGRAM_BOT_TOKEN=xxx,TELEGRAM_CHAT_ID=xxx,GEMINI_API_KEY=xxx"
+
+  3. CREATE CLOUD SCHEDULER JOB:
+     > gcloud scheduler jobs create http newx-morning-briefing \
+         --schedule="30 1 * * *" \
+         --time-zone="UTC" \
+         --uri="YOUR_FUNCTION_URL" \
+         --http-method=GET
+
+  4. TEST:
+     > gcloud functions call newx-daily-news
+
+══════════════════════════════════════════════════════
+
+STEP 4 — VERIFY PRODUCTION
+──────────────────────────
+
+  □ Wait for 7:00 AM IST next morning
+  □ Confirm briefing arrives on Telegram
+  □ Check logs (CloudWatch for AWS / Cloud Logging for GCP)
+  □ Verify all 4 sections present (World, India, Sci/Tech, Markets)
+  □ Verify market data is current (not stale)
+
+══════════════════════════════════════════════════════
+
+TROUBLESHOOTING
+───────────────
+
+  Problem: No message received
+  → Check Lambda/GCF logs for errors
+  → Verify TELEGRAM_BOT_TOKEN and CHAT_ID are correct
+  → Send a test message: open browser to
+    https://api.telegram.org/bot<TOKEN>/sendMessage?chat_id=<ID>&text=test
+
+  Problem: "Gemini API failed" in logs
+  → Verify GEMINI_API_KEY is valid at https://aistudio.google.com
+  → Check API quota (free tier: 15 req/min, 1500 req/day)
+  → Try changing GEMINI_MODEL to "gemini-3.1-pro" or "gemini-3.1-flash-lite"
+
+  Problem: Lambda timeout
+  → Increase timeout to 300 seconds (Lambda config)
+  → Gemini search grounding can take 30-60 seconds
+
+  Problem: Market data is stale/missing
+  → Gemini searches live — if markets are closed (weekends/holidays),
+    it will show last trading session data
+
+══════════════════════════════════════════════════════
+
+COST ESTIMATE (Monthly)
+───────────────────────
+
+  AWS Lambda:    ~$0.00 (free tier: 1M requests/month)
+  EventBridge:   ~$0.00 (free tier: 14M invocations/month)
+  Gemini API:    ~$0.00 (free tier: 1500 req/day)
+  Telegram API:  Free
+  ─────────────────────────────────
+  TOTAL:         ~$0.00/month (within free tiers)
+
+══════════════════════════════════════════════════════
+
+FILES REFERENCE
+───────────────
+  news_bot.py          Main handler (Lambda/GCF/Local)
+  news_fetcher.py      Gemini API integration
+  telegram_sender.py   Telegram delivery + splitting
+  config.py            Configuration loader
+  bot_config.yaml      Bot settings (reference)
+  .env.example         Secrets template
+  requirements.txt     Python dependencies

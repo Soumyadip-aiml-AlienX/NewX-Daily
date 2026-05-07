@@ -1,0 +1,109 @@
+# NewX — Telegram Daily News Bot Configuration
+# Version: 2.0.0
+# Architecture: Serverless (AWS Lambda / Google Cloud Functions)
+# News Engine: Google Gemini 3 Flash with Search Grounding
+
+bot_metadata:
+  name: "NewX"
+  version: "2.0.0"
+  description: "AI-powered daily news briefing via Gemini + Telegram"
+  author: "Soumyadip"
+  powered_by: "Antigravity"
+
+scheduling:
+  delivery_time_ist: "07:00"
+  cron_utc: "30 01 * * *"  # 07:00 IST = 01:30 UTC
+  timezone: "Asia/Kolkata"
+  trigger: "AWS EventBridge / Google Cloud Scheduler"
+
+retry_logic:
+  max_retries: 3
+  backoff_strategy: "exponential"
+  intervals_minutes: [1, 5, 15]
+  notify_admin_on_failure: true
+
+news_engine:
+  provider: "Google Gemini API"
+  model: "gemini-3-flash"
+  grounding: "Google Search (real-time web data)"
+  temperature: 0.7
+  max_output_tokens: 8192
+
+content_sections:
+  - section: "World News"
+    story_count: 7
+    categories:
+      - "Politics & Geopolitics"
+      - "Global Economy & Markets"
+      - "Conflicts & Diplomacy"
+      - "Climate & Environment"
+      - "Global Health"
+      - "International Relations"
+      - "Breaking News"
+
+  - section: "India News"
+    story_count: 7
+    categories:
+      - "National Politics"
+      - "Economy (SENSEX, NIFTY, RBI)"
+      - "Law & Social Issues"
+      - "Sports (Cricket priority)"
+      - "State-level Events"
+      - "Startups & Business"
+      - "Breaking News"
+
+  - section: "Global Science & Technology"
+    story_count: 6
+    sub_sections:
+      - "AI & Machine Learning"
+      - "Space & Astronomy"
+      - "Big Tech & Software"
+      - "Science & Medical"
+      - "Energy, EVs & Climate Tech"
+      - "Cybersecurity & Privacy"
+
+  - section: "India Science & Technology"
+    story_count: 5
+    sub_sections:
+      - "ISRO & Space"
+      - "Research & Breakthroughs"
+      - "Startups & Indian Tech"
+      - "Digital India & Policy"
+      - "Academia & Innovation"
+
+  - section: "Market Snapshot"
+    indicators:
+      india: ["SENSEX", "NIFTY 50", "USD/INR", "Gold MCX", "Crude Oil"]
+      global: ["DOW JONES", "S&P 500", "NASDAQ", "Bitcoin"]
+
+  - section: "Today's Big Trend"
+    format: "3-4 sentence analysis of dominant theme"
+
+  - section: "Did You Know + Quote of the Day"
+    format: "Fun fact + relevant quote"
+
+content_rules:
+  filtering:
+    exclude: ["rumors", "clickbait", "hate_speech", "unverified"]
+    label_opinion: true
+  length:
+    summary_sentences: "2-3"
+    max_telegram_length: 4096
+  sources:
+    preferred:
+      - "Reuters"
+      - "Associated Press"
+      - "BBC News"
+      - "The Hindu"
+      - "Economic Times"
+      - "NDTV"
+      - "PTI"
+      - "TechCrunch"
+      - "Nature"
+      - "Wired"
+
+delivery:
+  mode: "single_user"
+  format: "plain_text_with_emojis"
+  message_splitting: "section_aware"
+  rate_limit_delay_ms: 1500
